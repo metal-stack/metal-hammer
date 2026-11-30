@@ -17,6 +17,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/u-root/u-root/pkg/pci"
 )
 
 // Kind is what sort of interface this is.
@@ -96,11 +98,19 @@ type NIC struct {
 	DriverVersion string `json:"driver_version,omitempty"`
 	Firmware      string `json:"firmware,omitempty"`
 
-	PCIAddress       string `json:"pci_address,omitempty"`
-	PCIVendor        string `json:"pci_vendor,omitempty"` // hex IDs, e.g. 8086; look up names in pci.ids
-	PCIDevice        string `json:"pci_device,omitempty"`
-	PCISubVendor     string `json:"pci_subvendor,omitempty"`
-	PCISubDevice     string `json:"pci_subdevice,omitempty"`
+	PCIAddress   string `json:"pci_address,omitempty"`
+	PCIVendor    string `json:"pci_vendor,omitempty"` // hex IDs, e.g. 8086; look up names in pci.ids
+	PCIDevice    string `json:"pci_device,omitempty"`
+	PCISubVendor string `json:"pci_subvendor,omitempty"`
+	PCISubDevice string `json:"pci_subdevice,omitempty"`
+	PCIClass     string `json:"pci_class,omitempty"` // e.g. 020000
+
+	// Human-readable names from the pci.ids table compiled into
+	// github.com/u-root/u-root/pkg/pci. Empty when the ID is not listed.
+	VendorName       string `json:"vendor_name,omitempty"`    // "Intel Corporation"
+	DeviceName       string `json:"device_name,omitempty"`    // "Ethernet Controller X710 for 10GbE SFP+"
+	SubVendorName    string `json:"subvendor_name,omitempty"` // card maker, e.g. "Dell"
+	ClassName        string `json:"class_name,omitempty"`     // "NetworkEthernet"
 	PCIeLinkSpeed    string `json:"pcie_link_speed,omitempty"`
 	PCIeLinkWidth    string `json:"pcie_link_width,omitempty"`
 	PCIeMaxLinkSpeed string `json:"pcie_max_link_speed,omitempty"`
@@ -141,6 +151,11 @@ type Options struct {
 	// PhysicalOnly keeps only interfaces backed by a device
 	// (physical, sriov-vf, wireless, infiniband).
 	PhysicalOnly bool
+	// NoPCINames skips the vendor/device name lookup.
+	NoPCINames bool
+	// PCIIDs is the ID table used for name lookup; default pci.IDs from
+	// github.com/u-root/u-root/pkg/pci.
+	PCIIDs []pci.Vendor
 }
 
 func (o *Options) withDefaults() Options {
@@ -153,6 +168,9 @@ func (o *Options) withDefaults() Options {
 	}
 	if r.ProcRoot == "" {
 		r.ProcRoot = "/proc"
+	}
+	if r.PCIIDs == nil {
+		r.PCIIDs = pci.IDs
 	}
 	return r
 }
@@ -379,6 +397,12 @@ func (o Options) fillPCI(n *NIC, devReal string) {
 		n.PCIDevice = strings.TrimPrefix(readStr(dir, "device"), "0x")
 		n.PCISubVendor = strings.TrimPrefix(readStr(dir, "subsystem_vendor"), "0x")
 		n.PCISubDevice = strings.TrimPrefix(readStr(dir, "subsystem_device"), "0x")
+		n.PCIClass = strings.TrimPrefix(readStr(dir, "class"), "0x")
+		if !o.NoPCINames {
+			n.VendorName, n.DeviceName = lookupPCI(o.PCIIDs, n.PCIVendor, n.PCIDevice)
+			n.SubVendorName, _ = lookupPCI(o.PCIIDs, n.PCISubVendor, "")
+			n.ClassName = className(n.PCIClass)
+		}
 		n.PCIeLinkSpeed = readStr(dir, "current_link_speed")
 		n.PCIeLinkWidth = readStr(dir, "current_link_width")
 		n.PCIeMaxLinkSpeed = readStr(dir, "max_link_speed")
@@ -445,8 +469,8 @@ func prefixedLinks(p, prefix string) []string {
 	ents, _ := os.ReadDir(p)
 	var out []string
 	for _, e := range ents {
-		if strings.HasPrefix(e.Name(), prefix) {
-			out = append(out, strings.TrimPrefix(e.Name(), prefix))
+		if after, ok := strings.CutPrefix(e.Name(), prefix); ok {
+			out = append(out, after)
 		}
 	}
 	return out
@@ -454,7 +478,7 @@ func prefixedLinks(p, prefix string) []string {
 
 func ueventValue(p, key string) string {
 	b, _ := os.ReadFile(filepath.Join(p, "uevent"))
-	for _, l := range strings.Split(string(b), "\n") {
+	for l := range strings.SplitSeq(string(b), "\n") {
 		if k, v, ok := strings.Cut(l, "="); ok && k == key {
 			return v
 		}

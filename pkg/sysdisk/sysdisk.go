@@ -391,10 +391,5 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 }
 
 func anyMatch(comps []string, re *regexp.Regexp) bool {
-	for _, c := range comps {
-		if re.MatchString(c) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(comps, re.MatchString)
 }

@@ -1,6 +1,7 @@
 package sysnet
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -46,9 +47,7 @@ func (f fixture) netdev(name, netRel, devRel string, idx, iflink int, attrs map[
 		"addr_assign_type": "0", "dev_port": "0", "tx_queue_len": "1000",
 		"statistics/rx_bytes": "1234", "statistics/tx_bytes": "5678",
 	}
-	for k, v := range attrs {
-		base[k] = v
-	}
+	maps.Copy(base, attrs)
 	for k, v := range base {
 		f.file(netRel+"/"+k, v)
 	}
@@ -72,6 +71,7 @@ func TestScan(t *testing.T) {
 	f.file(pf+"/device", "0x1572")
 	f.file(pf+"/subsystem_vendor", "0x8086")
 	f.file(pf+"/subsystem_device", "0x0006")
+	f.file(pf+"/class", "0x020000")
 	f.file(pf+"/current_link_speed", "8.0 GT/s PCIe")
 	f.file(pf+"/current_link_width", "8")
 	f.file(pf+"/numa_node", "0")
@@ -172,6 +172,10 @@ func TestScan(t *testing.T) {
 		pfN.PermMAC != "3c:fd:fe:00:00:01" || pfN.PCIeLinkWidth != "8" || pfN.Stats.RxBytes != 1234 {
 		t.Errorf("ens1f0 details: %+v", pfN)
 	}
+	if pfN.VendorName != "Intel Corporation" || pfN.DeviceName == "" || pfN.SubVendorName != "Intel Corporation" ||
+		pfN.ClassName != "NetworkEthernet" || pfN.PCIClass != "020000" {
+		t.Errorf("ens1f0 names: vendor=%q device=%q subvendor=%q class=%q", pfN.VendorName, pfN.DeviceName, pfN.SubVendorName, pfN.ClassName)
+	}
 	if v := got["ens1f0v0"]; v.PhysFn != "0000:3b:00.0" || v.PhysFnNetdev != "ens1f0" {
 		t.Errorf("VF parent: %q %q", v.PhysFn, v.PhysFnNetdev)
 	}
@@ -195,5 +199,27 @@ func TestScan(t *testing.T) {
 	phys, _ := Scan(&Options{SysRoot: f.root, NoEthtool: true, NoAddrs: true, PhysicalOnly: true})
 	if len(phys) != 4 {
 		t.Errorf("PhysicalOnly returned %d, want 4", len(phys))
+	}
+}
+
+func TestLookupPCI(t *testing.T) {
+	if v, d := lookupPCI(nil, "8086", "1572"); v != "" || d != "" {
+		t.Errorf("empty table: %q %q", v, d)
+	}
+	o := (&Options{}).withDefaults()
+	if v, d := lookupPCI(o.PCIIDs, "1af4", "1041"); v == "" || d == "" {
+		t.Errorf("virtio-net: %q %q", v, d)
+	}
+	if v, d := lookupPCI(o.PCIIDs, "8086", "fffe"); v != "Intel Corporation" || d != "" {
+		t.Errorf("unknown device: %q %q", v, d)
+	}
+	if v, d := lookupPCI(o.PCIIDs, "zz", "1"); v != "" || d != "" {
+		t.Errorf("bad hex: %q %q", v, d)
+	}
+	if c := className("028000"); c != "NetworkOther" {
+		t.Errorf("class: %q", c)
+	}
+	if c := className("02ff00"); c != "Network" {
+		t.Errorf("base class fallback: %q", c)
 	}
 }
