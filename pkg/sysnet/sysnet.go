@@ -138,6 +138,11 @@ type NIC struct {
 	VLANParent  string   `json:"vlan_parent,omitempty"`
 	Wiphy       string   `json:"wiphy,omitempty"`
 
+	// Transceiver is the plugged SFP/QSFP module, read from its EEPROM.
+	// Needs root (CAP_NET_ADMIN); see TransceiverError otherwise.
+	Transceiver      *Transceiver `json:"transceiver,omitempty"`
+	TransceiverError string       `json:"transceiver_error,omitempty"`
+
 	Addrs []string `json:"addrs,omitempty"`
 	Stats Stats    `json:"stats"`
 }
@@ -151,6 +156,9 @@ type Options struct {
 	// PhysicalOnly keeps only interfaces backed by a device
 	// (physical, sriov-vf, wireless, infiniband).
 	PhysicalOnly bool
+	// NoTransceiver skips reading SFP/QSFP module EEPROMs. Reading them
+	// needs CAP_NET_ADMIN and takes a few ms per port (I2C).
+	NoTransceiver bool
 	// NoPCINames skips the vendor/device name lookup.
 	NoPCINames bool
 	// PCIIDs is the ID table used for name lookup; default pci.IDs from
@@ -314,6 +322,11 @@ func (o Options) inspect(name string) (NIC, error) {
 	}
 
 	n.Kind = classify(p, devReal, &n)
+
+	if !o.NoTransceiver && !o.NoEthtool && n.Kind == KindPhysical &&
+		(n.Bus == BusPCI || n.Bus == BusPlatform || n.Bus == BusUSB) {
+		n.Transceiver, n.TransceiverError = queryTransceiver(name)
+	}
 
 	if !o.NoAddrs {
 		if ifc, err := net.InterfaceByName(name); err == nil {

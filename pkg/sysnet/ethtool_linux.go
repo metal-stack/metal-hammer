@@ -4,6 +4,8 @@ package sysnet
 
 import (
 	"bytes"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"strings"
 	"syscall"
@@ -116,4 +118,52 @@ func cstr(b []byte) string {
 		b = b[:i]
 	}
 	return strings.TrimSpace(string(b))
+}
+
+const (
+	ethtoolGModuleInfo   = 0x00000042
+	ethtoolGModuleEEPROM = 0x00000043
+)
+
+type ethtoolModInfo struct {
+	cmd, typ, eepromLen uint32
+	reserved            [8]uint32
+}
+
+// ErrNoModuleSupport means the driver has no module EEPROM access (virtio,
+// VFs, most onboard copper NICs).
+var ErrNoModuleSupport = errors.New("driver does not expose module EEPROM")
+
+// readModuleEEPROM returns the module type and EEPROM contents. It needs
+// CAP_NET_ADMIN; without it the kernel returns EPERM.
+func readModuleEEPROM(name string) (uint32, []byte, error) {
+	if len(name) > 15 {
+		return 0, nil, syscall.EINVAL
+	}
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_DGRAM|syscall.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer syscall.Close(fd)
+
+	mi := ethtoolModInfo{cmd: ethtoolGModuleInfo}
+	if err := ioctlEthtool(fd, name, unsafe.Pointer(&mi)); err != nil {
+		if err == syscall.EOPNOTSUPP {
+			return 0, nil, ErrNoModuleSupport
+		}
+		return 0, nil, err
+	}
+	if mi.eepromLen == 0 || mi.eepromLen > 4096 {
+		return mi.typ, nil, fmt.Errorf("unexpected module EEPROM length %d", mi.eepromLen)
+	}
+	// struct ethtool_eeprom { u32 cmd, magic, offset, len; u8 data[]; }
+	buf := make([]byte, 16+mi.eepromLen)
+	binary.NativeEndian.PutUint32(buf[0:], ethtoolGModuleEEPROM)
+	binary.NativeEndian.PutUint32(buf[8:], 0)
+	binary.NativeEndian.PutUint32(buf[12:], mi.eepromLen)
+	if err := ioctlEthtool(fd, name, unsafe.Pointer(&buf[0])); err != nil {
+		return mi.typ, nil, err
+	}
+	n := min(binary.NativeEndian.Uint32(buf[12:]), mi.eepromLen)
+	return mi.typ, buf[16 : 16+n], nil
 }
