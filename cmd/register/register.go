@@ -21,6 +21,7 @@ import (
 	"github.com/metal-stack/metal-hammer/cmd/network"
 	"github.com/metal-stack/metal-hammer/cmd/storage"
 	"github.com/metal-stack/metal-hammer/pkg/sysdisk"
+	"github.com/metal-stack/metal-hammer/pkg/sysnet"
 	"github.com/metal-stack/v"
 	"github.com/u-root/u-root/pkg/pci"
 	"github.com/vishvananda/netlink"
@@ -118,6 +119,14 @@ func (r *Register) readHardwareDetails() (*infrav2.BootServiceRegisterRequest, e
 	}
 
 	// Nics
+	sysfsNics, err := sysnet.Scan(&sysnet.Options{PhysicalOnly: true})
+	if err != nil {
+		r.log.Warn("gathering nic infos via sysfs return error, ignoring", "error", err)
+	}
+	for _, n := range sysfsNics {
+		r.log.Info("sysfs nic info", "name", n.Name, "nic", n)
+	}
+
 	var nics []*apiv2.MachineNic
 	loFound := false
 	links, err := netlink.LinkList()

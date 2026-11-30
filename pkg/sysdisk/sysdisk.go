@@ -10,11 +10,11 @@
 package sysdisk
 
 import (
-	"slices"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
