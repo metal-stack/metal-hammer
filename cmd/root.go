@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -126,7 +125,11 @@ func Run(log *slog.Logger, spec *Specification, hal hal.InBand) (*event.EventEmi
 func (h *hammer) installImage(eventEmitter *event.EventEmitter, alloc *apiv2.MachineAllocation, machineHardware *apiv2.MachineHardware) error {
 	eventEmitter.Emit(apiv2.MachineProvisioningEventType_MACHINE_PROVISIONING_EVENT_TYPE_INSTALLING, "start installation")
 	installationStart := time.Now()
-	info, installErr := h.Install(alloc, machineHardware)
+	info, err := h.Install(alloc, machineHardware)
+	if err != nil {
+		return err
+	}
+	// TODO we should add a API endpoint to report installation failed
 
 	rep := &report.Report{
 		MachineUUID:     h.spec.MachineUUID,
@@ -134,9 +137,7 @@ func (h *hammer) installImage(eventEmitter *event.EventEmitter, alloc *apiv2.Mac
 		Log:             h.log,
 	}
 
-	reportErr := rep.ReportInstallation(h.bootClient)
-
-	err := errors.Join(installErr, reportErr)
+	err = rep.ReportInstallation(h.bootClient)
 	if err != nil {
 		return err
 	}
