@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	gonet "net"
+
 	"github.com/metal-stack/api/go/enum"
 	apiv2 "github.com/metal-stack/api/go/metalstack/api/v2"
 	"github.com/metal-stack/metal-hammer/cmd/utils"
@@ -359,7 +361,7 @@ func (h *hammer) generateLegacyConfig(alloc *apiv2.MachineAllocation, details *i
 		MachineUUID:   h.spec.MachineUUID,
 		Timestamp:     time.Now().Format(time.RFC3339),
 		Networks:      networks,
-		Nics:          h.legacyNics(onlyNicsWithNeighbors(machineHardware.Nics)),
+		Nics:          h.legacyNics(machineHardware.Nics),
 		VPN:           vpn,
 		Role:          *role,
 		FirewallRules: firewallRules,
@@ -415,19 +417,31 @@ func onlyNicsWithNeighbors(nics []*apiv2.MachineNic) []*apiv2.MachineNic {
 }
 
 func (h *hammer) legacyNics(nics []*apiv2.MachineNic) []*installerv1.V1MachineNic {
-	result := []*installerv1.V1MachineNic{}
+	var (
+		result         = []*installerv1.V1MachineNic{}
+		nicsWithNeighs = onlyNicsWithNeighbors(nics)
+	)
 
-	for _, nic := range nics {
+	for _, nic := range nicsWithNeighs {
+		var neighs []*installerv1.V1MachineNic
+
+		for _, n := range nic.Neighbors {
+			neigh := &installerv1.V1MachineNic{
+				Name: &n.Name,
+			}
+
+			if _, err := gonet.ParseMAC(pointer.SafeDeref(n.Identifier)); err == nil {
+				neigh.Mac = n.Identifier
+			}
+
+			neighs = append(neighs, neigh)
+		}
+
 		result = append(result, &installerv1.V1MachineNic{
-			Mac:        &nic.Mac, //nolint:staticcheck
-			Name:       &nic.Name,
-			Identifier: &nic.Identifier,
-			Neighbors: []*installerv1.V1MachineNic{
-				{
-					Mac:  &nic.Neighbors[0].Mac, //nolint:staticcheck
-					Name: &nic.Neighbors[0].Name,
-				},
-			},
+			Mac:        pointer.PointerOrNil(nic.Mac),
+			Name:       pointer.PointerOrNil(nic.Name),
+			Identifier: pointer.PointerOrNil(nic.Identifier),
+			Neighbors:  neighs,
 		})
 	}
 
