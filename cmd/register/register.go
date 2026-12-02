@@ -142,7 +142,7 @@ func (r *Register) readHardwareDetails() (*infrav2.BootServiceRegisterRequest, e
 		}
 
 		nic := &apiv2.MachineNic{
-			Mac:  mac, //nolint:staticcheck
+			Mac:  mac,
 			Name: name,
 		}
 		r.log.Info("register", "nic", name, "mac", mac)
@@ -153,7 +153,7 @@ func (r *Register) readHardwareDetails() (*infrav2.BootServiceRegisterRequest, e
 	// in our DCIM management to add a ip later.
 	if !loFound {
 		nics = append(nics, &apiv2.MachineNic{
-			Mac:  "00:00:00:00:00:00", //nolint:staticcheck
+			Mac:  "00:00:00:00:00:00",
 			Name: "lo",
 		})
 	}
