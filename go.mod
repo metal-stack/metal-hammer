@@ -16,9 +16,9 @@ require (
 	github.com/google/go-cmp v0.7.0
 	github.com/google/gopacket v1.1.19
 	github.com/grafana/loki-client-go v0.0.0-20260414011004-43add134e848
-	github.com/jaypipes/ghw v0.25.0
+	github.com/jaypipes/ghw v0.27.0
 	github.com/metal-stack/api v0.11.0
-	github.com/metal-stack/go-hal v0.7.5-0.20261204065436-0b8e3bfc4362
+	github.com/metal-stack/go-hal v0.7.5-0.20261204073103-74bde0ae1600
 	github.com/metal-stack/go-lldpd v0.4.12
 	github.com/metal-stack/metal-lib v0.26.3
 	github.com/metal-stack/os-installer v0.3.5
@@ -26,7 +26,7 @@ require (
 	github.com/metal-stack/v v1.0.3
 	// archiver must stay in version v2.1.0, see replace below
 	github.com/mholt/archiver v3.1.1+incompatible
-	github.com/moby/sys/mountinfo v0.7.2
+	github.com/moby/sys/mountinfo v0.7.4
 	github.com/pierrec/lz4/v4 v4.1.29
 	github.com/prometheus/common v0.71.0
 	github.com/samber/slog-loki/v3 v3.7.2
