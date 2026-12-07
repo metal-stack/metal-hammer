@@ -430,8 +430,8 @@ func (h *hammer) legacyNics(nics []*apiv2.MachineNic) []*installerv1.V1MachineNi
 				Name: &n.Name,
 			}
 
-			if _, err := gonet.ParseMAC(pointer.SafeDeref(n.Identifier)); err == nil {
-				neigh.Mac = n.Identifier
+			if _, err := gonet.ParseMAC(n.Identifier); err == nil {
+				neigh.Mac = &n.Identifier
 			}
 
 			neighs = append(neighs, neigh)

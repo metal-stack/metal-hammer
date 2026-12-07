@@ -19,8 +19,8 @@ func TestHammer_legacyNics(t *testing.T) {
 		{
 			name: "convert identifier to mac if possible, omit else",
 			nics: []*apiv2.MachineNic{
-				{Name: "eth2", Mac: "aa:bb", Neighbors: []*apiv2.NeighborNic{{Name: "swp1", Identifier: new("aa:bb:cc:dd:ee:ff")}}},
-				{Name: "eth3", Mac: "aa:bc", Neighbors: []*apiv2.NeighborNic{{Name: "swp2", Identifier: new("Eth1/1")}}},
+				{Name: "eth2", Mac: "aa:bb", Neighbors: []*apiv2.NeighborNic{{Name: "swp1", Identifier: "aa:bb:cc:dd:ee:ff"}}},
+				{Name: "eth3", Mac: "aa:bc", Neighbors: []*apiv2.NeighborNic{{Name: "swp2", Identifier: "Eth1/1"}}},
 			},
 			want: []*installerv1.V1MachineNic{
 				{Name: new("eth2"), Mac: new("aa:bb"), Neighbors: []*installerv1.V1MachineNic{{Name: new("swp1"), Mac: new("aa:bb:cc:dd:ee:ff")}}},

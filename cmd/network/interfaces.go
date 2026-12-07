@@ -118,7 +118,7 @@ func (n *Network) Neighbors(name string) (neighbors []*apiv2.NeighborNic, err er
 		n.Log.Info("register add neighbor", "nic", name, "switch port", neigh.PortDescription, "identifier", identifier)
 
 		neighbors = append(neighbors, &apiv2.NeighborNic{
-			Identifier: &identifier,
+			Identifier: identifier,
 			Name:       neigh.PortDescription,
 			Hostname:   neigh.Name,
 		})
