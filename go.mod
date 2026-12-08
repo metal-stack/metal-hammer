@@ -18,7 +18,7 @@ require (
 	github.com/grafana/loki-client-go v0.0.0-20260414011004-43add134e848
 	github.com/jaypipes/ghw v0.27.0
 	github.com/metal-stack/api v0.11.1
-	github.com/metal-stack/go-hal v0.7.6-0.20261207135048-8e6bef5714bc
+	github.com/metal-stack/go-hal v0.7.6-0.20261208073850-d4332a5f643e
 	github.com/metal-stack/go-lldpd v0.4.12
 	github.com/metal-stack/metal-lib v0.26.3
 	github.com/metal-stack/os-installer v0.3.5
