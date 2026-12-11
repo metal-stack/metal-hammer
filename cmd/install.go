@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	gonet "net"
-
 	"github.com/metal-stack/api/go/enum"
 	apiv2 "github.com/metal-stack/api/go/metalstack/api/v2"
 	"github.com/metal-stack/metal-hammer/cmd/utils"
@@ -426,15 +424,10 @@ func (h *hammer) legacyNics(nics []*apiv2.MachineNic) []*installerv1.V1MachineNi
 		var neighs []*installerv1.V1MachineNic
 
 		for _, n := range nic.Neighbors {
-			neigh := &installerv1.V1MachineNic{
-				Name: &n.Name,
-			}
-
-			if _, err := gonet.ParseMAC(n.Identifier); err == nil {
-				neigh.Mac = &n.Identifier
-			}
-
-			neighs = append(neighs, neigh)
+			neighs = append(neighs, &installerv1.V1MachineNic{
+				Name:       &n.Name,
+				Identifier: &n.Identifier,
+			})
 		}
 
 		result = append(result, &installerv1.V1MachineNic{
