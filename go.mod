@@ -17,7 +17,7 @@ require (
 	github.com/google/gopacket v1.1.19
 	github.com/grafana/loki-client-go v0.0.0-20260414011004-43add134e848
 	github.com/jaypipes/ghw v0.27.0
-	github.com/metal-stack/api v0.12.1-0.20261210091134-20f5b72a457f
+	github.com/metal-stack/api v0.12.1-0.20261211084512-6614ce0a427f
 	github.com/metal-stack/go-hal v0.7.6
 	github.com/metal-stack/go-lldpd v0.4.12
 	github.com/metal-stack/metal-lib v0.26.3

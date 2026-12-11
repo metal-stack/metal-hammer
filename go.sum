@@ -218,8 +218,8 @@ github.com/mdlayher/lldp v0.0.0-20150915211757-afd9f83164c5 h1:i4JJtLb5iDVsncU7s
 github.com/mdlayher/lldp v0.0.0-20150915211757-afd9f83164c5/go.mod h1:IZAsRpRUv/4B6NhGzofHK/+I+N31NTUz/hrEm4ssUwA=
 github.com/mdlayher/packet v1.0.0/go.mod h1:eE7/ctqDhoiRhQ44ko5JZU2zxB88g+JH/6jmnjzPjOU=
 github.com/mdlayher/socket v0.2.1/go.mod h1:QLlNPkFR88mRUNQIzRBMfXxwKal8H7u1h3bL1CV+f0E=
-github.com/metal-stack/api v0.12.1-0.20261210091134-20f5b72a457f h1:XfRgAv16EiS2LDsNvM1aym8W9y0090YpGlxoqV4EnRI=
-github.com/metal-stack/api v0.12.1-0.20261210091134-20f5b72a457f/go.mod h1:y7WL2dHLInBiZRKhHzkzu+HwGemOQhv4UD646SLI0mo=
+github.com/metal-stack/api v0.12.1-0.20261211084512-6614ce0a427f h1:zvGBXM4e3OS2tVu8hJ85o4fATh4o7lcXoRde9CBpLTU=
+github.com/metal-stack/api v0.12.1-0.20261211084512-6614ce0a427f/go.mod h1:y7WL2dHLInBiZRKhHzkzu+HwGemOQhv4UD646SLI0mo=
 github.com/metal-stack/go-hal v0.7.6 h1:+tPGV5a0Ze+rLfVJtEGuQM/ewm2ln2PDrtjlPdz0BOU=
 github.com/metal-stack/go-hal v0.7.6/go.mod h1:SiirnwMXjm5IFcXrJj9gKKkCGqmsUmdhRL24YjBIDsw=
 github.com/metal-stack/go-lldpd v0.4.12 h1:sWicQFm3ItLmfIWjkAyOwcakA8mFfnm6OVuLNUogvy8=
