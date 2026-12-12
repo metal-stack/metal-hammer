@@ -3,7 +3,6 @@ module github.com/metal-stack/metal-hammer
 go 1.27
 
 replace (
-	github.com/mholt/archiver => github.com/mholt/archiver v2.1.0+incompatible
 	github.com/prometheus/prometheus => github.com/prometheus/prometheus v0.304.0
 	// keep this until https://github.com/u-root/u-root/pull/3451 is merged and released
 	github.com/u-root/u-root => github.com/majst01/u-root v0.0.0-20250910091544-306665b6f8e8
@@ -24,10 +23,8 @@ require (
 	github.com/metal-stack/os-installer v0.3.5
 	github.com/metal-stack/pixie v0.5.0
 	github.com/metal-stack/v v1.0.3
-	// archiver must stay in version v2.1.0, see replace below
-	github.com/mholt/archiver v3.1.1+incompatible
 	github.com/moby/sys/mountinfo v0.7.4
-	github.com/pierrec/lz4/v4 v4.1.29
+	github.com/pierrec/lz4/v4 v4.1.35
 	github.com/prometheus/common v0.71.0
 	github.com/samber/slog-loki/v3 v3.7.2
 	github.com/samber/slog-multi v1.8.0
@@ -63,7 +60,6 @@ require (
 	github.com/coreos/go-systemd/v22 v22.7.0 // indirect
 	github.com/creack/pty v1.1.24 // indirect
 	github.com/dennwc/varint v1.0.0 // indirect
-	github.com/dsnet/compress v0.0.1 // indirect
 	github.com/fatih/color v1.19.0 // indirect
 	github.com/flatcar/ignition v0.36.2 // indirect
 	github.com/gliderlabs/ssh v0.3.8 // indirect
@@ -98,8 +94,6 @@ require (
 	github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
 	github.com/mwitkow/go-conntrack v0.0.0-20190716064945-2f068394615f // indirect
-	github.com/nwaples/rardecode v1.1.3 // indirect
-	github.com/pierrec/lz4 v2.6.1+incompatible // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/prometheus/client_golang v1.24.1 // indirect
 	github.com/prometheus/client_model v0.6.3 // indirect
@@ -114,7 +108,6 @@ require (
 	github.com/spf13/cast v1.10.0 // indirect
 	github.com/stmcginnis/gofish v0.28.0 // indirect
 	github.com/u-root/uio v0.0.0-20240224005618-d2acac8f3701 // indirect
-	github.com/ulikunitz/xz v0.5.16 // indirect
 	github.com/vincent-petithory/dataurl v1.0.0 // indirect
 	github.com/vishvananda/netns v0.0.5 // indirect
 	github.com/vmware/goipmi v0.0.0-20181114221114-2333cd82d702 // indirect
