@@ -35,14 +35,21 @@ func (h *hammer) Install(alloc *apiv2.MachineAllocation, machineHardware *apiv2.
 
 	image := alloc.Image.Url
 
-	err = img.NewImage(h.log).Pull(image, h.osImageDestination)
-	if err != nil {
-		return nil, err
-	}
+	if img.IsOCI(image) {
+		err = img.NewImage(h.log).BurnOCI(context.Background(), h.chrootPrefix, image)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		err = img.NewImage(h.log).Pull(image, h.osImageDestination)
+		if err != nil {
+			return nil, err
+		}
 
-	err = img.NewImage(h.log).Burn(h.chrootPrefix, image, h.osImageDestination)
-	if err != nil {
-		return nil, err
+		err = img.NewImage(h.log).Burn(h.chrootPrefix, image, h.osImageDestination)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	info, err := h.install(h.chrootPrefix, alloc, s.RootUUID, machineHardware)
