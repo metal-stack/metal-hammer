@@ -96,7 +96,7 @@ func linkSetUp(name string) error {
 }
 
 // Neighbors of a interface, detected via ip neighbor detection
-func (n *Network) Neighbors(name string) (neighbors []*apiv2.MachineNic, err error) {
+func (n *Network) Neighbors(name string) (neighbors []*apiv2.NeighborNic, err error) {
 	host := n.LLDPClient.Host
 
 	for !host.done {
@@ -115,17 +115,9 @@ func (n *Network) Neighbors(name string) (neighbors []*apiv2.MachineNic, err err
 	neighs := host.neighbors[name]
 	for _, neigh := range neighs {
 		identifier := neigh.Port.Value
-
-		// this breaks old metal-images because they still rely on the mac address field
-		// do not add this:
-		//
-		// mac := ""
-		// if m, err := net.ParseMAC(identifier); err == nil {
-		// 	mac = m.String()
-		// }
 		n.Log.Info("register add neighbor", "nic", name, "switch port", neigh.PortDescription, "identifier", identifier)
 
-		neighbors = append(neighbors, &apiv2.MachineNic{
+		neighbors = append(neighbors, &apiv2.NeighborNic{
 			Identifier: identifier,
 			Name:       neigh.PortDescription,
 			Hostname:   neigh.Name,
