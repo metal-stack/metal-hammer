@@ -1,11 +1,12 @@
 package image
 
 import (
+	"archive/tar"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 
 	pb "github.com/cheggaaa/pb/v3"
-	"github.com/mholt/archiver"
 	lz4 "github.com/pierrec/lz4/v4"
 
 	//nolint:gosec
@@ -86,7 +87,7 @@ func (i *Image) Burn(prefix, image, source string) error {
 
 	reader := bar.NewProxyReader(creader)
 
-	err = archiver.Tar.Read(reader, prefix)
+	err = untar(reader, prefix)
 	if err != nil {
 		return fmt.Errorf("unable to burn image %s %w", source, err)
 	}
@@ -170,4 +171,94 @@ func (i *Image) download(source, dest string) error {
 	}
 
 	return nil
+}
+
+// untar reads a tar stream and extracts its contents into destination.
+// It works on an io.Reader, so the archive does not need to be buffered
+// or seekable and can be decompressed on the fly.
+func untar(r io.Reader, destination string) error {
+	tr := tar.NewReader(r)
+	for {
+		header, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		if err := untarEntry(tr, header, destination); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func untarEntry(tr *tar.Reader, header *tar.Header, destination string) error {
+	destpath, err := extractPath(header.Name, destination)
+	if err != nil {
+		return err
+	}
+
+	switch header.Typeflag {
+	case tar.TypeDir:
+		return os.MkdirAll(destpath, 0755) //nolint:gosec
+	case tar.TypeReg, tar.TypeRegA, tar.TypeChar, tar.TypeBlock, tar.TypeFifo:
+		return writeNewFile(destpath, tr, header.FileInfo().Mode())
+	case tar.TypeSymlink:
+		if err := os.MkdirAll(filepath.Dir(destpath), 0755); err != nil { //nolint:gosec
+			return fmt.Errorf("%s: making directory for file: %w", destpath, err)
+		}
+		if err := os.Symlink(header.Linkname, destpath); err != nil {
+			return fmt.Errorf("%s: making symbolic link for: %w", destpath, err)
+		}
+		return nil
+	case tar.TypeLink:
+		target, err := extractPath(header.Linkname, destination)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(destpath), 0755); err != nil { //nolint:gosec
+			return fmt.Errorf("%s: making directory for file: %w", destpath, err)
+		}
+		if err := os.Link(target, destpath); err != nil {
+			return fmt.Errorf("%s: making hard link for: %w", destpath, err)
+		}
+		return nil
+	case tar.TypeXGlobalHeader, tar.TypeXHeader:
+		return nil
+	default:
+		return fmt.Errorf("%s: unknown type flag: %c", header.Name, header.Typeflag)
+	}
+}
+
+func writeNewFile(fpath string, in io.Reader, mode os.FileMode) error {
+	if err := os.MkdirAll(filepath.Dir(fpath), 0755); err != nil { //nolint:gosec
+		return fmt.Errorf("%s: making directory for file: %w", fpath, err)
+	}
+
+	out, err := os.Create(fpath)
+	if err != nil {
+		return fmt.Errorf("%s: creating new file: %w", fpath, err)
+	}
+	defer out.Close()
+
+	if err := out.Chmod(mode); err != nil {
+		return fmt.Errorf("%s: changing file mode: %w", fpath, err)
+	}
+
+	if _, err := io.Copy(out, in); err != nil {
+		return fmt.Errorf("%s: writing file: %w", fpath, err)
+	}
+	return nil
+}
+
+// extractPath joins name to destination and ensures the result stays inside
+// destination, preventing path traversal (zip slip) attacks.
+func extractPath(name, destination string) (string, error) {
+	destpath := filepath.Join(destination, filepath.Clean(name))
+	dest := filepath.Clean(destination)
+	if destpath != dest && !strings.HasPrefix(destpath, dest+string(os.PathSeparator)) {
+		return "", fmt.Errorf("%s: illegal file path", name)
+	}
+	return destpath, nil
 }
