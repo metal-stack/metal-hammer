@@ -359,7 +359,7 @@ func (h *hammer) generateLegacyConfig(alloc *apiv2.MachineAllocation, details *i
 		MachineUUID:   h.spec.MachineUUID,
 		Timestamp:     time.Now().Format(time.RFC3339),
 		Networks:      networks,
-		Nics:          h.legacyNics(machineHardware.Nics),
+		Nics:          h.legacyNics(onlyNicsWithNeighbors(machineHardware.Nics)),
 		VPN:           vpn,
 		Role:          *role,
 		FirewallRules: firewallRules,
@@ -415,26 +415,19 @@ func onlyNicsWithNeighbors(nics []*apiv2.MachineNic) []*apiv2.MachineNic {
 }
 
 func (h *hammer) legacyNics(nics []*apiv2.MachineNic) []*installerv1.V1MachineNic {
-	var (
-		result         = []*installerv1.V1MachineNic{}
-		nicsWithNeighs = onlyNicsWithNeighbors(nics)
-	)
+	result := []*installerv1.V1MachineNic{}
 
-	for _, nic := range nicsWithNeighs {
-		var neighs []*installerv1.V1MachineNic
-
-		for _, n := range nic.Neighbors {
-			neighs = append(neighs, &installerv1.V1MachineNic{
-				Name:       &n.Name,
-				Identifier: &n.Identifier,
-			})
-		}
-
+	for _, nic := range nics {
 		result = append(result, &installerv1.V1MachineNic{
-			Mac:        pointer.PointerOrNil(nic.Mac),
-			Name:       pointer.PointerOrNil(nic.Name),
-			Identifier: pointer.PointerOrNil(nic.Identifier),
-			Neighbors:  neighs,
+			Mac:        &nic.Mac, //nolint:staticcheck
+			Name:       &nic.Name,
+			Identifier: &nic.Identifier,
+			Neighbors: []*installerv1.V1MachineNic{
+				{
+					Mac:  &nic.Neighbors[0].Mac, //nolint:staticcheck
+					Name: &nic.Neighbors[0].Name,
+				},
+			},
 		})
 	}
 
