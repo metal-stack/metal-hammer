@@ -17,11 +17,11 @@ require (
 	github.com/google/gopacket v1.1.19
 	github.com/grafana/loki-client-go v0.0.0-20260414011004-43add134e848
 	github.com/jaypipes/ghw v0.27.0
-	github.com/metal-stack/api v0.12.1-0.20261211084512-6614ce0a427f
+	github.com/metal-stack/api v0.13.0
 	github.com/metal-stack/go-hal v0.7.6
 	github.com/metal-stack/go-lldpd v0.4.12
 	github.com/metal-stack/metal-lib v0.26.3
-	github.com/metal-stack/os-installer v0.3.5
+	github.com/metal-stack/os-installer v0.3.6-0.20261227210912-6812fdb2a1b6
 	github.com/metal-stack/pixie v0.5.0
 	github.com/metal-stack/v v1.0.3
 	// archiver must stay in version v2.1.0, see replace below
