@@ -36,7 +36,12 @@ func (h *hammer) Install(alloc *apiv2.MachineAllocation, machineHardware *apiv2.
 	image := alloc.Image.Url
 
 	if img.IsOCI(image) {
-		err = img.NewImage(h.log).BurnOCI(context.Background(), h.chrootPrefix, image)
+		mirror, err := img.ParseMirror(h.spec.OCIMirror)
+		if err != nil {
+			h.log.Warn("ignoring invalid oci mirror", "error", err)
+			mirror = nil
+		}
+		err = img.NewImage(h.log).BurnOCI(context.Background(), h.chrootPrefix, image, mirror)
 		if err != nil {
 			return nil, err
 		}

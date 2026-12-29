@@ -32,6 +32,16 @@ Such an artifact can be pushed with [oras](https://oras.land):
 oras push ghcr.io/metal-stack/os/ubuntu:24.04 img.tar.lz4:application/vnd.metal-stack.os-image.tar.lz4
 ```
 
+### OCI Mirror
+
+If the kernel commandline contains `OCI_MIRROR`, which can be configured in the boot configuration of the partition, OCI artifacts are pulled from this mirror first, e.g. the partition local [metal-image-cache-sync](https://github.com/metal-stack/metal-image-cache-sync):
+
+```
+OCI_MIRROR=http://images.metal-stack.io
+```
+
+The value is a registry host with an optional port, if prefixed with `http://` the mirror is accessed via plain http, otherwise https is used. The origin registry is added as first path segment of the repository on the mirror, e.g. `oci://ghcr.io/metal-stack/os/ubuntu:24.04` is pulled as `images.metal-stack.io/ghcr.io/metal-stack/os/ubuntu:24.04`. If the artifact cannot be pulled from the mirror before streaming the os image layer started, e.g. because the mirror is not reachable or does not contain the artifact, it is pulled from the origin registry. Origin registries with a port cannot be mirrored.
+
 ## Local Testing
 
 ```bash

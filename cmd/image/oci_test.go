@@ -174,7 +174,7 @@ func TestBurnOCI(t *testing.T) {
 	} {
 		t.Run(ref, func(t *testing.T) {
 			destination := t.TempDir()
-			if err := NewImage(slog.Default()).BurnOCI(context.Background(), destination, ref); err != nil {
+			if err := NewImage(slog.Default()).BurnOCI(context.Background(), destination, ref, nil); err != nil {
 				t.Fatal(err)
 			}
 			assertHostname(t, destination, "metal\n")
@@ -204,7 +204,7 @@ func TestBurnOCIIndexSelectsPlatform(t *testing.T) {
 	tag(t, repo, index, "multiarch")
 
 	destination := t.TempDir()
-	if err := NewImage(slog.Default()).BurnOCI(context.Background(), destination, "oci://"+host+"/os/ubuntu:multiarch"); err != nil {
+	if err := NewImage(slog.Default()).BurnOCI(context.Background(), destination, "oci://"+host+"/os/ubuntu:multiarch", nil); err != nil {
 		t.Fatal(err)
 	}
 	assertHostname(t, destination, runtime.GOARCH)
@@ -225,7 +225,7 @@ func TestBurnOCILayerSelection(t *testing.T) {
 	for reference, wantErr := range tests {
 		t.Run(reference, func(t *testing.T) {
 			destination := t.TempDir()
-			err := NewImage(slog.Default()).BurnOCI(context.Background(), destination, "oci://"+host+"/os/ubuntu:"+reference)
+			err := NewImage(slog.Default()).BurnOCI(context.Background(), destination, "oci://"+host+"/os/ubuntu:"+reference, nil)
 			if wantErr && err == nil {
 				t.Fatal("expected error")
 			}
@@ -248,7 +248,7 @@ func TestBurnOCIDigestMismatch(t *testing.T) {
 	tag(t, repo, pushManifest(t, repo, layer), "broken")
 
 	destination := t.TempDir()
-	if err := NewImage(slog.Default()).BurnOCI(context.Background(), destination, "oci://"+host+"/os/ubuntu:broken"); err == nil {
+	if err := NewImage(slog.Default()).BurnOCI(context.Background(), destination, "oci://"+host+"/os/ubuntu:broken", nil); err == nil {
 		t.Fatal("expected verification error")
 	}
 }
