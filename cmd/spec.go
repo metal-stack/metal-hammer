@@ -27,6 +27,8 @@ type Specification struct {
 	MachineUUID string
 	// IP of this instance
 	IP string
+	// OCIMirror is the registry which is tried first to pull oci images from, see image.ParseMirror
+	OCIMirror string
 	// PixieConfig is fetched from pixiecore to initiate the client for the metal-apiserver and logging config
 	PixieConfig *pixiecore.V2MetalHammerConfigPayload
 
@@ -70,6 +72,10 @@ func NewSpec(log *slog.Logger, machineUUID string) *Specification {
 		}
 	}
 
+	if mirror, ok := envmap["OCI_MIRROR"]; ok {
+		spec.OCIMirror = mirror
+	}
+
 	spec.log = log
 
 	return spec
@@ -84,5 +90,6 @@ func (s *Specification) Log() {
 		"cidr", s.Cidr,
 		"machineUUID", s.MachineUUID,
 		"ip", s.IP,
+		"ociMirror", s.OCIMirror,
 	)
 }
