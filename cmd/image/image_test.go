@@ -80,7 +80,7 @@ func TestUntar(t *testing.T) {
 	}
 
 	destination := t.TempDir()
-	if err := untar(&buf, destination); err != nil {
+	if err := untar(slog.Default(), &buf, destination); err != nil {
 		t.Fatal(err)
 	}
 
@@ -218,12 +218,81 @@ func TestUntarRejectsPathTraversal(t *testing.T) {
 	}
 
 	destination := t.TempDir()
-	if err := untar(&buf, destination); err == nil {
+	if err := untar(slog.Default(), &buf, destination); err == nil {
 		t.Fatal("expected error for path traversal")
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(destination), "evil")); !os.IsNotExist(err) {
 		t.Fatal("expected no file to be written outside destination")
 	}
+}
+
+func TestUntarHardlinkKeepsSetuid(t *testing.T) {
+	uid, gid := os.Geteuid(), os.Getegid()
+	data := tarball(t,
+		&tar.Header{Name: "bin/", Typeflag: tar.TypeDir, Mode: 0755, Uid: uid, Gid: gid},
+		&tar.Header{Name: "bin/foo", Typeflag: tar.TypeReg, Mode: 0o4755, Uid: uid, Gid: gid},
+		&tar.Header{Name: "bin/bar", Typeflag: tar.TypeLink, Linkname: "bin/foo", Uid: uid, Gid: gid},
+	)
+	destination := t.TempDir()
+	if err := untar(slog.Default(), bytes.NewReader(data), destination); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"bin/foo", "bin/bar"} {
+		info, err := os.Stat(filepath.Join(destination, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode()&os.ModeSetuid == 0 {
+			t.Errorf("%s: setuid bit was cleared, mode is %s", name, info.Mode())
+		}
+	}
+}
+
+func TestUntarSkipsUnsupportedXattrs(t *testing.T) {
+	uid, gid := os.Geteuid(), os.Getegid()
+	// Linux refuses user.* xattrs on symlinks with EPERM.
+	data := tarball(t,
+		&tar.Header{Name: "link", Typeflag: tar.TypeSymlink, Linkname: "target", Mode: 0777, Uid: uid, Gid: gid,
+			PAXRecords: map[string]string{"SCHILY.xattr.user.test": "symlink"}},
+	)
+	destination := t.TempDir()
+	if err := untar(slog.Default(), bytes.NewReader(data), destination); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(destination, "link")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestIsMountPoint(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/proc":      true,
+		t.TempDir():  false,
+		"/proc/self": false,
+	} {
+		got, err := isMountPoint(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("isMountPoint(%q) = %t, want %t", path, got, want)
+		}
+	}
+}
+
+func tarball(t *testing.T, headers ...*tar.Header) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for _, header := range headers {
+		if err := tw.WriteHeader(header); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
 }
 
 func TestCheckMD5(t *testing.T) {

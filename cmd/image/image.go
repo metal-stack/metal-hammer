@@ -2,6 +2,7 @@ package image
 
 import (
 	"archive/tar"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -95,7 +96,7 @@ func (i *Image) burn(r io.Reader, size int64, prefix string) error {
 	bar.Start()
 	defer bar.Finish()
 
-	return untar(lz4.NewReader(bar.NewProxyReader(r)), prefix)
+	return untar(i.log, lz4.NewReader(bar.NewProxyReader(r)), prefix)
 }
 
 // checkMD5 check the md5 signature of file with the md5sum given in the md5file.
@@ -176,7 +177,7 @@ type directoryModTime struct {
 // untar reads a tar stream and extracts its contents into destination.
 // It works on an io.Reader, so the archive does not need to be buffered
 // or seekable and can be decompressed on the fly.
-func untar(r io.Reader, destination string) error {
+func untar(log *slog.Logger, r io.Reader, destination string) error {
 	tr := tar.NewReader(r)
 	var directories []directoryModTime
 	for {
@@ -187,18 +188,25 @@ func untar(r io.Reader, destination string) error {
 		if err != nil {
 			return err
 		}
-		if err := untarEntry(tr, header, destination); err != nil {
-			return err
-		}
 		if header.Typeflag == tar.TypeDir {
 			destpath, err := extractPath(header.Name, destination)
 			if err != nil {
 				return err
 			}
-			// Creating entries inside a directory updates its mtime, so
-			// directory times can only be restored after the whole archive
-			// has been extracted.
-			directories = append(directories, directoryModTime{destpath, header.ModTime})
+			restoreModTime, err := writeNewDir(log, destpath, header)
+			if err != nil {
+				return err
+			}
+			if restoreModTime {
+				// Creating entries inside a directory updates its mtime, so
+				// directory times can only be restored after the whole
+				// archive has been extracted.
+				directories = append(directories, directoryModTime{destpath, header.ModTime})
+			}
+			continue
+		}
+		if err := untarEntry(log, tr, header, destination); err != nil {
+			return err
 		}
 	}
 	for _, directory := range directories {
@@ -209,17 +217,15 @@ func untar(r io.Reader, destination string) error {
 	return nil
 }
 
-func untarEntry(tr *tar.Reader, header *tar.Header, destination string) error {
+func untarEntry(log *slog.Logger, tr *tar.Reader, header *tar.Header, destination string) error {
 	destpath, err := extractPath(header.Name, destination)
 	if err != nil {
 		return err
 	}
 
 	switch header.Typeflag {
-	case tar.TypeDir:
-		return writeNewDir(destpath, header)
 	case tar.TypeReg, tar.TypeChar, tar.TypeBlock, tar.TypeFifo:
-		return writeNewFile(destpath, tr, header)
+		return writeNewFile(log, destpath, tr, header)
 	case tar.TypeSymlink:
 		if err := os.MkdirAll(filepath.Dir(destpath), 0755); err != nil { //nolint:gosec
 			return fmt.Errorf("%s: making directory for file: %w", destpath, err)
@@ -230,7 +236,7 @@ func untarEntry(tr *tar.Reader, header *tar.Header, destination string) error {
 		if err := os.Lchown(destpath, header.Uid, header.Gid); err != nil {
 			return fmt.Errorf("%s: changing symbolic link ownership: %w", destpath, err)
 		}
-		if err := setXattrs(destpath, header); err != nil {
+		if err := setXattrs(log, destpath, header); err != nil {
 			return err
 		}
 		return setModTime(destpath, header.ModTime, true)
@@ -245,13 +251,10 @@ func untarEntry(tr *tar.Reader, header *tar.Header, destination string) error {
 		if err := os.Link(target, destpath); err != nil {
 			return fmt.Errorf("%s: making hard link for: %w", destpath, err)
 		}
-		if err := os.Lchown(destpath, header.Uid, header.Gid); err != nil {
-			return fmt.Errorf("%s: changing hard link ownership: %w", destpath, err)
-		}
-		if err := setXattrs(destpath, header); err != nil {
-			return err
-		}
-		return setModTime(destpath, header.ModTime, true)
+		// A hard link shares the inode with its target, which already carries
+		// ownership, mode, xattrs and mtime. Do not chown it again: the kernel
+		// clears setuid, setgid and security.capability on every chown.
+		return nil
 	case tar.TypeXGlobalHeader, tar.TypeXHeader:
 		return nil
 	default:
@@ -262,38 +265,79 @@ func untarEntry(tr *tar.Reader, header *tar.Header, destination string) error {
 // setXattrs applies the extended attributes stored in the archive header.
 // POSIX ACLs are stored as system.posix_acl_access and system.posix_acl_default
 // extended attributes, so they are covered as well.
-func setXattrs(path string, header *tar.Header) error {
+//
+// Filesystems like vfat do not support xattrs at all, and Linux refuses user.*
+// xattrs on symlinks, so such failures are logged and skipped instead of
+// aborting the installation.
+func setXattrs(log *slog.Logger, path string, header *tar.Header) error {
 	const prefix = "SCHILY.xattr."
 	for key, value := range header.PAXRecords {
 		name, ok := strings.CutPrefix(key, prefix)
 		if !ok {
 			continue
 		}
-		if err := unix.Lsetxattr(path, name, []byte(value), 0); err != nil {
+		err := unix.Lsetxattr(path, name, []byte(value), 0)
+		switch {
+		case err == nil:
+		case errors.Is(err, unix.ENOTSUP), errors.Is(err, unix.EOPNOTSUPP), errors.Is(err, unix.EPERM):
+			log.Warn("unable to set xattr, skipping", "path", path, "xattr", name, "error", err)
+		default:
 			return fmt.Errorf("%s: setting xattr %q: %w", path, name, err)
 		}
 	}
 	return nil
 }
 
-func writeNewDir(path string, header *tar.Header) error {
+// writeNewDir creates a directory and applies the metadata from the archive.
+// Directories that are mount points, like /boot/efi, /proc, /sys, /dev or /tmp
+// mounted before the image is burned, are left untouched: changing them would
+// either fail (vfat refuses most chmods) or modify the metal-hammer system
+// itself through the bind mounts. It returns whether the directory's mtime
+// should be restored after extraction.
+func writeNewDir(log *slog.Logger, path string, header *tar.Header) (bool, error) {
 	if err := os.MkdirAll(path, 0755); err != nil { //nolint:gosec
-		return fmt.Errorf("%s: making directory: %w", path, err)
+		return false, fmt.Errorf("%s: making directory: %w", path, err)
+	}
+	mountPoint, err := isMountPoint(path)
+	if err != nil {
+		return false, err
+	}
+	if mountPoint {
+		return false, nil
 	}
 	if err := os.Chown(path, header.Uid, header.Gid); err != nil {
-		return fmt.Errorf("%s: changing directory ownership: %w", path, err)
+		return false, fmt.Errorf("%s: changing directory ownership: %w", path, err)
 	}
 	// MkdirAll does not update the mode of an existing directory and applies
 	// the process umask to newly created ones, so set the mode from the
 	// archive explicitly. Do this after chown because chown may clear the
 	// setuid and setgid bits.
 	if err := os.Chmod(path, header.FileInfo().Mode()); err != nil {
-		return fmt.Errorf("%s: changing directory mode: %w", path, err)
+		return false, fmt.Errorf("%s: changing directory mode: %w", path, err)
 	}
-	return setXattrs(path, header)
+	return true, setXattrs(log, path, header)
 }
 
-func writeNewFile(fpath string, in io.Reader, header *tar.Header) error {
+// isMountPoint reports whether path is the root of a mount. It uses
+// STATX_ATTR_MOUNT_ROOT, which also detects bind mounts within the same
+// filesystem, and falls back to comparing the device with the parent
+// directory on kernels that do not report this attribute.
+func isMountPoint(path string) (bool, error) {
+	var stx unix.Statx_t
+	if err := unix.Statx(unix.AT_FDCWD, path, unix.AT_SYMLINK_NOFOLLOW, 0, &stx); err != nil {
+		return false, fmt.Errorf("%s: stat: %w", path, err)
+	}
+	if stx.Attributes_mask&unix.STATX_ATTR_MOUNT_ROOT != 0 {
+		return stx.Attributes&unix.STATX_ATTR_MOUNT_ROOT != 0, nil
+	}
+	var parent unix.Statx_t
+	if err := unix.Statx(unix.AT_FDCWD, filepath.Dir(path), unix.AT_SYMLINK_NOFOLLOW, 0, &parent); err != nil {
+		return false, fmt.Errorf("%s: stat: %w", filepath.Dir(path), err)
+	}
+	return stx.Dev_major != parent.Dev_major || stx.Dev_minor != parent.Dev_minor, nil
+}
+
+func writeNewFile(log *slog.Logger, fpath string, in io.Reader, header *tar.Header) error {
 	if err := os.MkdirAll(filepath.Dir(fpath), 0755); err != nil { //nolint:gosec
 		return fmt.Errorf("%s: making directory for file: %w", fpath, err)
 	}
@@ -317,7 +361,7 @@ func writeNewFile(fpath string, in io.Reader, header *tar.Header) error {
 	if err := out.Chmod(header.FileInfo().Mode()); err != nil {
 		return fmt.Errorf("%s: changing file mode: %w", fpath, err)
 	}
-	if err := setXattrs(fpath, header); err != nil {
+	if err := setXattrs(log, fpath, header); err != nil {
 		return err
 	}
 	return setModTime(fpath, header.ModTime, false)
